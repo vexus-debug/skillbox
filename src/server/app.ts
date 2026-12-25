@@ -4,7 +4,9 @@ import * as gateway from "./gateway";
 import { appOrigin as origin, allowedOrigins } from "./config";
 import { parseSkillIcon } from "../skill-icons";
 import { Hono } from "hono";
-import { serveStatic } from "hono/bun";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -30,7 +32,14 @@ import {
   prepareGitHubImport,
 } from "./github-import";
 export const app = new Hono<{ Variables: { principal: Principal } }>();
-const loginAttempts: number[] = [];
+
+async function readProjectFile(path: string) {
+  try {
+    return await readFile(join(process.cwd(), path), "utf8");
+  } catch {
+    return null;
+  }
+}
 app.use("*", async (c, next) => {
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Referrer-Policy", "no-referrer");
@@ -79,14 +88,26 @@ app.post("/api/login", async (c) => {
     .object({ key: z.string().min(1).max(512) })
     .parse(await c.req.json());
   const now = Date.now();
-  while (loginAttempts.length && loginAttempts[0] < now - 60000)
-    loginAttempts.shift();
-  if (loginAttempts.length >= 10)
+  const address =
+    c.req.header("x-real-ip") ||
+    c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() ||
+    "unknown";
+  const addressHash = lib.sha256(address);
+  await db.execute(
+    sql`DELETE FROM login_attempts WHERE key_hash=${addressHash} AND attempted_at < now() - interval '1 minute'`,
+  );
+  const [attempts] = await db.execute(
+    sql`SELECT count(*)::int AS count FROM login_attempts WHERE key_hash=${addressHash} AND attempted_at > now() - interval '1 minute'`,
+  );
+  if (Number(attempts?.count ?? 0) >= 10)
     throw new lib.Problem(429, "Too many attempts. Try again in a minute.");
   if (!isAdminToken(key)) {
-    loginAttempts.push(now);
+    await db.execute(
+      sql`INSERT INTO login_attempts (key_hash) VALUES (${addressHash})`,
+    );
     throw new lib.Problem(401, "Invalid access key");
   }
+  await db.execute(sql`DELETE FROM login_attempts WHERE key_hash=${addressHash}`);
   const secret = token();
   await db
     .delete(sessions)
@@ -650,28 +671,33 @@ app.on(["GET", "DELETE"], "/mcp", async (c) => {
   await authenticate(c.req.raw);
   return c.json({ error: "Use POST for stateless MCP" }, 405);
 });
-app.get("/bootstrap/SKILL.md", async (c) =>
-  c.text(await Bun.file("bootstrap/SKILL.md").text()),
-);
+app.get("/bootstrap/SKILL.md", async (c) => {
+  const file = await readProjectFile("bootstrap/SKILL.md");
+  return file === null ? c.notFound() : c.text(file);
+});
 app.get("/cli/skillbox.mjs", async (c) => {
-  c.header("Content-Type", "text/javascript");
-  return c.body(await Bun.file("cli/skillbox.mjs").text());
+  const file = await readProjectFile("cli/skillbox.mjs");
+  if (file === null) return c.notFound();
+  c.header("Content-Type", "text/javascript; charset=utf-8");
+  return c.body(file);
 });
 app.get("/cli/package.mjs", async (c) => {
-  c.header("Content-Type", "text/javascript");
-  return c.body(await Bun.file("cli/package.mjs").text());
+  const file = await readProjectFile("cli/package.mjs");
+  if (file === null) return c.notFound();
+  c.header("Content-Type", "text/javascript; charset=utf-8");
+  return c.body(file);
 });
 app.use("/assets/*", serveStatic({ root: "./dist" }));
 app.get("/favicon.svg", async (c) => {
-  const f = Bun.file("./dist/favicon.svg");
-  if (!(await f.exists())) return c.notFound();
+  const file = await readProjectFile("dist/favicon.svg");
+  if (file === null) return c.notFound();
   c.header("Content-Type", "image/svg+xml");
   c.header("Cache-Control", "public, max-age=86400");
-  return c.body(await f.text());
+  return c.body(file);
 });
 app.get("*", async (c) => {
-  const f = Bun.file("./dist/index.html");
-  return (await f.exists())
-    ? c.html(await f.text())
-    : c.text("Skillbox API is running. Build the web UI to open the library.");
+  const file = await readProjectFile("dist/index.html");
+  return file === null
+    ? c.text("Skillbox API is running. Build the web UI to open the library.")
+    : c.html(file);
 });

@@ -1,11 +1,20 @@
 import { packageMetrics } from "../package-metrics";
 import { compatibilityString, declaredHarnesses } from "./compatibility";
+import { createHash } from "node:crypto";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
+const isVercel = process.env.VERCEL === "1";
 export const connection = postgres(
   process.env.DATABASE_URL ?? "postgres://localhost/skillbox",
-  { max: 8, onnotice: () => {} },
+  {
+    max: isVercel ? 1 : 8,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    // Supabase transaction-mode poolers do not support prepared statements.
+    prepare: !isVercel,
+    onnotice: () => {},
+  },
 );
 export const db = drizzle(connection, { schema });
 export async function migrate() {
@@ -34,9 +43,10 @@ export async function migrate() {
       const grants = [...c.skill_ids].sort();
       const id =
         "legacy-" +
-        Bun.hash(JSON.stringify([c.all_skills, grants, permissions])).toString(
-          16,
-        );
+        createHash("sha256")
+          .update(JSON.stringify([c.all_skills, grants, permissions]))
+          .digest("hex")
+          .slice(0, 16);
       const name = c.all_skills
         ? c.role === "writer"
           ? "Library editors"
@@ -49,6 +59,8 @@ export async function migrate() {
   await connection`ALTER TABLE clients ALTER COLUMN profile_id SET NOT NULL`;
   await connection`CREATE TABLE IF NOT EXISTS proposals (id text PRIMARY KEY,skill_id text NOT NULL,client_id text NOT NULL,client_name text NOT NULL,expected_revision text NOT NULL,files jsonb NOT NULL,message text NOT NULL,status text NOT NULL DEFAULT 'pending',created_at timestamptz NOT NULL DEFAULT now(),reviewed_at timestamptz,reviewer text,published_revision text)`;
   await connection`CREATE TABLE IF NOT EXISTS sessions (hash text PRIMARY KEY,expires_at timestamptz NOT NULL)`;
+  await connection`CREATE TABLE IF NOT EXISTS login_attempts (key_hash text NOT NULL, attempted_at timestamptz NOT NULL DEFAULT now())`;
+  await connection`CREATE INDEX IF NOT EXISTS login_attempts_key_time_idx ON login_attempts(key_hash, attempted_at DESC)`;
   await connection`CREATE TABLE IF NOT EXISTS events (id text PRIMARY KEY,client_id text NOT NULL,client_name text NOT NULL,operation text NOT NULL,skill_id text,created_at timestamptz NOT NULL DEFAULT now())`;
   await connection`CREATE INDEX IF NOT EXISTS events_skill_access_idx ON events(skill_id, created_at DESC) WHERE operation IN ('load', 'read_file', 'bundle')`;
   await connection`ALTER TABLE events ADD COLUMN IF NOT EXISTS context jsonb NOT NULL DEFAULT '{}'`;
