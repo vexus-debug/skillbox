@@ -5,6 +5,8 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
 const isVercel = process.env.VERCEL === "1";
+const usesTransactionPooler =
+  isVercel || /:6543(?:\/|[?#]|$)/.test(process.env.DATABASE_URL ?? "");
 export const connection = postgres(
   process.env.DATABASE_URL ?? "postgres://localhost/skillbox",
   {
@@ -12,7 +14,7 @@ export const connection = postgres(
     idle_timeout: 20,
     connect_timeout: 10,
     // Supabase transaction-mode poolers do not support prepared statements.
-    prepare: !isVercel,
+    prepare: !usesTransactionPooler,
     onnotice: () => {},
   },
 );

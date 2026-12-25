@@ -9,7 +9,7 @@ Skillbox runs on Vercel using its default Node.js Functions runtime and Supabase
 3. Keep the database private. Skillbox uses its existing owner token, client tokens, profiles and sessions; Supabase Auth is not required.
 4. Do not enable broad public RLS policies. All database access must remain behind the server-side Skillbox API. Never put `DATABASE_URL` in a `VITE_` variable.
 
-The serverless database client uses one connection per warm function instance and disables prepared statements when `VERCEL=1`, which is compatible with Supabase transaction pooling.
+The serverless database client uses one connection per warm function instance. Prepared statements are disabled on Vercel and automatically disabled for Supabase transaction-pooler URLs using port `6543`, including when you run the migration command from your own machine.
 
 ## 2. Import the repository into Vercel
 
@@ -18,7 +18,7 @@ The serverless database client uses one connection per warm function instance an
 3. Keep the build command `bun run build` and output directory `dist` (both are defined in `vercel.json`).
 4. Leave Functions on the default Node.js runtime. Hono is exported as a single Fetch handler from `api/index.ts`.
 
-The Vercel rewrite sends application routes to Hono. The build creates `vercel-assets/` containing the built frontend, bootstrap guide and CLI files; that one directory is explicitly bundled with the function so existing fallback and download endpoints remain available. Vercel serves built frontend assets from the `dist` output directory through its CDN.
+The Vercel rewrite sends application routes to Hono. Built frontend assets are served from the `dist` output directory; the function bundles the bootstrap and CLI files required by existing download endpoints.
 
 ## 3. Configure Vercel environment variables
 
@@ -66,4 +66,4 @@ Choose a Vercel Function region close to the Supabase database region to reduce 
 - The existing 12 MB request-body limit remains in place.
 - Migrations are a separate operator action (`bun run db:migrate`), never a request-time side effect.
 - Keep the owner token, database URL and AI/provider credentials server-side only.
-- The original Docker/Bun self-hosting workflow remains supported. The extra asset-staging step runs after the normal Vite build and does not alter self-hosted runtime paths.
+- The original Docker/Bun self-hosting workflow remains supported.
