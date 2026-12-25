@@ -39,9 +39,7 @@ Do not reuse the example token or commit real credentials. Configure the product
 Migrations are intentionally not run by serverless cold starts. From a trusted machine with Bun installed, run the migration command against the Supabase project:
 
 ```sh
-DATABASE_URL='YOUR_SUPABASE_TRANSACTION_POOLER_URL' \
-SKILLBOX_ADMIN_TOKEN='YOUR_LONG_RANDOM_TOKEN' \
-bun run db:migrate
+DATABASE_URL='YOUR_SUPABASE_TRANSACTION_POOLER_URL' bun run db:migrate
 ```
 
 The command is idempotent and creates/upgrades Skillbox tables, indexes and the shared login-attempt rate-limit table. It closes its database connection when complete. Do not run it against production until the Supabase project and backup strategy are ready.
