@@ -5,11 +5,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "includeFiles": [
-        "bootstrap/**",
-        "cli/**",
-        "dist/**"
-      ]
+      "includeFiles": "vercel-assets/**"
     }
   },
   "rewrites": [

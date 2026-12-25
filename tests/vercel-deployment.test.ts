@@ -6,9 +6,7 @@ test("Vercel serves the Vite build and routes application requests through Hono"
   expect(config.buildCommand).toBe("bun run build");
   expect(config.outputDirectory).toBe("dist");
   expect(config.rewrites).toContainEqual({ source: "/(.*)", destination: "/api/index" });
-  expect(config.functions["api/index.ts"].includeFiles).toEqual(
-    expect.arrayContaining(["bootstrap/**", "cli/**", "dist/**"]),
-  );
+  expect(config.functions["api/index.ts"].includeFiles).toBe("vercel-assets/**");
 });
 
 test("Vercel entrypoint validates secrets before loading the database-backed app", async () => {

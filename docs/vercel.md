@@ -18,7 +18,7 @@ The serverless database client uses one connection per warm function instance an
 3. Keep the build command `bun run build` and output directory `dist` (both are defined in `vercel.json`).
 4. Leave Functions on the default Node.js runtime. Hono is exported as a single Fetch handler from `api/index.ts`.
 
-The Vercel rewrite sends application routes to Hono. Built frontend assets are served from the `dist` output directory; the function bundles the bootstrap and CLI files required by existing download endpoints.
+The Vercel rewrite sends application routes to Hono. The build creates `vercel-assets/` containing the built frontend, bootstrap guide and CLI files; that one directory is explicitly bundled with the function so existing fallback and download endpoints remain available. Vercel serves built frontend assets from the `dist` output directory through its CDN.
 
 ## 3. Configure Vercel environment variables
 
@@ -66,4 +66,4 @@ Choose a Vercel Function region close to the Supabase database region to reduce 
 - The existing 12 MB request-body limit remains in place.
 - Migrations are a separate operator action (`bun run db:migrate`), never a request-time side effect.
 - Keep the owner token, database URL and AI/provider credentials server-side only.
-- The original Docker/Bun self-hosting workflow remains supported.
+- The original Docker/Bun self-hosting workflow remains supported. The extra asset-staging step runs after the normal Vite build and does not alter self-hosted runtime paths.

@@ -35,7 +35,8 @@ export const app = new Hono<{ Variables: { principal: Principal } }>();
 
 async function readProjectFile(path: string) {
   try {
-    return await readFile(join(process.cwd(), path), "utf8");
+    const root = process.env.VERCEL === "1" ? "vercel-assets" : ".";
+    return await readFile(join(process.cwd(), root, path), "utf8");
   } catch {
     return null;
   }
@@ -89,8 +90,8 @@ app.post("/api/login", async (c) => {
     .parse(await c.req.json());
   const now = Date.now();
   const address =
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
     c.req.header("x-real-ip") ||
-    c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() ||
     "unknown";
   const addressHash = lib.sha256(address);
   await db.execute(
